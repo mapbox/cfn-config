@@ -462,6 +462,63 @@ test('[lookup.configurations] found multiple saved configs', function(assert) {
   });
 });
 
+test('[lookup.configurations] more than one page of saved configs', function(assert) {
+  AWS.stub('S3', 'getBucketLocation', function(params, callback) {
+    callback(null, 'us-east-1');
+  });
+
+  var markers = [];
+  AWS.stub('S3', 'listObjects', function(params, callback) {
+    markers.push(params.Marker);
+    if (!params.Marker) return callback(null, {
+      IsTruncated: true,
+      Contents: [
+        { Key: 'my-stack/development.cfn.json', Size: 10 },
+        { Key: 'my-stack/production.cfn.json', Size: 10 }
+      ]
+    });
+    callback(null, {
+      IsTruncated: false,
+      Contents: [
+        { Key: 'my-stack/staging.cfn.json', Size: 10 }
+      ]
+    });
+  });
+
+  lookup.configurations('my-stack', 'my-bucket', function(err, configs) {
+    assert.ifError(err, 'success');
+    assert.deepEqual(markers, [undefined, 'my-stack/production.cfn.json'], 'second page starts after the last key of the first');
+    assert.deepEqual(configs, [
+      'development',
+      'production',
+      'staging'
+    ], 'expected configs from both pages');
+    AWS.S3.restore();
+    assert.end();
+  });
+});
+
+test('[lookup.configurations] S3 error on a later page', function(assert) {
+  AWS.stub('S3', 'getBucketLocation', function(params, callback) {
+    callback(null, 'us-east-1');
+  });
+
+  AWS.stub('S3', 'listObjects', function(params, callback) {
+    if (!params.Marker) return callback(null, {
+      IsTruncated: true,
+      Contents: [{ Key: 'my-stack/production.cfn.json', Size: 10 }]
+    });
+    callback(new Error('something unexpected'));
+  });
+
+  lookup.configurations('my-stack', 'my-bucket', function(err, configs) {
+    assert.ok(err instanceof lookup.S3Error, 'expected error returned');
+    assert.equal(configs, undefined, 'no partial list returned');
+    AWS.S3.restore();
+    assert.end();
+  });
+});
+
 test('[lookup.configurations] region specified', function(assert) {
   AWS.stub('S3', 'getBucketLocation', function(params, callback) {
     callback(null, 'us-east-1');
