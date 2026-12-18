@@ -1,6 +1,9 @@
 # Change Log
 All notable changes to this project will be documented in this file. For change log formatting, see http://keepachangelog.com/
 
+# 3.3.5 - 2026-12-08
+- Saved configurations: list all of them, not only the first 1,000. S3 returns at most 1,000 objects per `listObjects` call, so the prompt missed every configuration after the 1,000th key.
+
 # 3.3.2 - 2024-06-25
 - Fix vulnerabilities
 
